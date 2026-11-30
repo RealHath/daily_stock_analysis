@@ -14,6 +14,7 @@
 
 - 修复合并上游后 CI offline 测试分片收集失败：上游 `ccea8a11` 移除 LiteLLM 时删除了 `tests/litellm_stub.py`，而 fork 两个独有测试（`test_score_anchor_and_data_gap.py`、`test_tushare_realtime_volume_unit.py`）仍 import 它，导致 `ModuleNotFoundError` 中断收集。移除这两处失效的 stub 引用（项目已无 litellm 运行时依赖）。
 - 修复 CI `test_config_registry` 契约测试：`.env.example` 中 fork 的 `SCREENING_STRATEGY`/`RECOMMEND_PRICE_MAX`/`RECOMMEND_TOP_N` 为活跃赋值但未在官方配置注册表登记。改为注释形式（与其他 fork 变量一致），不影响 GitHub Actions Variables 的使用方式。
+- 修复 CI `test_system_config_api` 6 个用例 500 错误：fork 独有字段 `REPORT_REVIEW_NEUTRAL_BAND_PCT`（提交 `8166b94e` 引入）的 `data_type` 误写为非法值 `"float"`，合法值应为 `"number"`（对照官方同类字段 `BACKTEST_NEUTRAL_BAND_PCT`）。此前误判为上游 bug，实际上游无此字段。
 
 ### 变更
 

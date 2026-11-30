@@ -3030,7 +3030,7 @@ _FIELD_DEFINITIONS: Dict[str, Dict[str, Any]] = {
             "(sideways) outcome instead of a win/loss."
         ),
         "category": "notification",
-        "data_type": "float",
+        "data_type": "number",
         "ui_control": "number",
         "is_sensitive": False,
         "is_required": False,
