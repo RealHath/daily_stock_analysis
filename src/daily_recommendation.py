@@ -20,11 +20,10 @@ from typing import Any, Dict, List, Optional
 logger = logging.getLogger(__name__)
 
 
-# 全部可选策略的分类对照信息，用于多策略推荐邮件首部的说明表格。
+# 策略一览表的兜底目录：官方 ScreeningService YAML 策略元数据读取失败时使用。
+# 正常情况下由 _load_official_strategies() 从官方 YAML 动态生成（单一数据源，避免重复维护）。
 # 结构：(分组标题, [(策略值, 中文名, 一句话含义), ...])。
-# 分类按风险风格划分：稳健（怕回撤）、均衡（多维度兼顾）、激进（追短线）。
-# 仅为展示用途，不影响选股引擎；新增策略时在这里补一行即可。
-STRATEGY_CATALOG = [
+STRATEGY_CATALOG_FALLBACK = [
     (
         "🛡️ 稳健型（怕回撤、求稳）",
         [
@@ -53,13 +52,60 @@ STRATEGY_CATALOG = [
 ]
 
 
+# 官方策略元数据按 risk_profile 分组的标题映射
+_RISK_GROUP_TITLES = {
+    "defensive": "🛡️ 稳健型（怕回撤、求稳）",
+    "balanced": "⚖️ 均衡型（多维度都不差）",
+    "aggressive": "🚀 激进型（追短线、波动大）",
+}
+
+# 面向新手的口语化描述，覆盖官方偏技术文档口吻的 description。
+# 仅作展示增强：策略清单/名称/分类一律以官方 YAML 为准；官方新增策略无此映射时回退到官方描述。
+_FRIENDLY_STRATEGY_DESC = {
+    key: desc
+    for _, entries in STRATEGY_CATALOG_FALLBACK
+    for key, _, desc in entries
+}
+
+
+def _load_official_strategies() -> Optional[List[tuple]]:
+    """从官方 ScreeningService YAML 读取策略元数据，按风险风格分组。
+
+    返回结构与 STRATEGY_CATALOG_FALLBACK 一致；官方不可用/异常时返回 None，
+    由调用方回退到兜底表。单一数据源，避免与官方策略配置重复维护。
+    """
+    try:
+        from src.services.screening.strategy import list_strategies
+        infos = list_strategies()
+        if not infos:
+            return None
+        groups: Dict[str, List[tuple]] = {}
+        for info in infos:
+            style = info.style if isinstance(info.style, dict) else {}
+            risk = str(style.get("risk_profile") or "balanced").strip().lower()
+            title = _RISK_GROUP_TITLES.get(risk, _RISK_GROUP_TITLES["balanced"])
+            name = str(getattr(info, "display_name", "") or info.name).strip()
+            desc = _FRIENDLY_STRATEGY_DESC.get(info.name) or str(getattr(info, "description", "") or "").strip()
+            groups.setdefault(title, []).append((info.name, name, desc))
+        ordered = []
+        for title in _RISK_GROUP_TITLES.values():
+            if title in groups:
+                ordered.append((title, groups[title]))
+        return ordered or None
+    except Exception as exc:
+        logger.warning("Failed to load official strategy metadata, using fallback: %s", exc)
+        return None
+
+
 def _render_strategy_catalog(running: List[str], price_max: Optional[float] = None) -> List[str]:
     """渲染全部策略的分类对照表；本次已出结果的策略用 ✅ 标记。"""
     running_set = set(running or [])
+    catalog = _load_official_strategies() or STRATEGY_CATALOG_FALLBACK
+    total = sum(len(entries) for _, entries in catalog)
     lines: List[str] = [
         "### 🧭 策略一览",
         "",
-        "> 共 10 套可选策略，✅ 为本次运行；策略值可填进 SCREENING_STRATEGY 切换。",
+        f"> 共 {total} 套可选策略，✅ 为本次运行；策略值可填进 SCREENING_STRATEGY 切换。",
         "",
     ]
     if price_max is not None:
@@ -68,7 +114,7 @@ def _render_strategy_catalog(running: List[str], price_max: Optional[float] = No
     else:
         lines.append("> 💰 价格筛选：未设置 RECOMMEND_PRICE_MAX，不限价。")
     lines.append("")
-    for group_title, entries in STRATEGY_CATALOG:
+    for group_title, entries in catalog:
         lines.extend([
             f"#### {group_title}",
             "",
