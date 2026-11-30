@@ -10,6 +10,10 @@
 
 ## [Unreleased]
 
+### 修复
+
+- 修复合并上游后 CI offline 测试分片收集失败：上游 `ccea8a11` 移除 LiteLLM 时删除了 `tests/litellm_stub.py`，而 fork 两个独有测试（`test_score_anchor_and_data_gap.py`、`test_tushare_realtime_volume_unit.py`）仍 import 它，导致 `ModuleNotFoundError` 中断收集。移除这两处失效的 stub 引用（项目已无 litellm 运行时依赖）。
+
 ### 变更
 
 - 合并上游 54 个提交（`106f4c66..88b577ea`），解决 `data_provider/tushare_fetcher.py` 成交量单位冲突：保留 fork 的「股」归一化 + 上游的价格校验/NaN 处理健壮性改进。
